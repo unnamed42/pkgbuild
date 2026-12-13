@@ -1,13 +1,17 @@
 # Maintainer: HarryLoong <xiangzelong@radxa.com>
 #
 # Builds the DeepSeek Harness *desktop* application from the upstream repository.
-# Upstream publishes desktop releases for macOS and Windows only, although the
-# sources already contain the packaging target and the shell's Linux behaviour
-# (wayland app id, native menus, DOM shortcut dispatch, non-portal folder dialogs);
-# only the target wiring, the release settings for an unsigned build, the Linux system
-# tray and the two Linux-only runtime adjustments in linux-desktop.patch, the message-locale
-# pin that desktop-message-locale.patch adds to the Host environment, and the Electron
-# 44.0.0 tray regression that electron-tray-fix.patch steps around were missing.
+# Upstream publishes desktop releases for macOS and Windows only, although the sources
+# carry the Linux target itself: since dsh-v0.3.0-rc.1 `linux-x64` is a supported build
+# target with its own `.env.linux`, an AppImage/`--linux` electron-builder configuration,
+# the Linux Electron sharp distribution, and the shell's Linux behaviour (wayland app id,
+# native menus, DOM shortcut dispatch, non-portal folder dialogs).
+# Only what the shipped Linux release still needs is patched: the X11 window and status-area
+# icons plus the absent Linux tray bitmap, the unsigned policy environment electron-builder
+# would otherwise demand, version discovery for the AppImage artifact, and the
+# LibreOfficeKit ASAR fallback in linux-desktop.patch; the message-locale pin that
+# desktop-message-locale.patch adds to the Host environment; and the Electron 44.0.0 tray
+# regression that electron-tray-fix.patch steps around.
 # The serial release packing this package used to parallelise needs no patch since
 # 0.2.2-alpha.2: upstream passes `--concurrency` for every non-macOS target, so a Linux
 # target packs four members at a time instead of one.
@@ -30,8 +34,8 @@
 # them at runtime -- the application locates every file relative to its own directory.
 
 pkgname=deepseek-harness-desktop
-_tag=dsh-v0.2.3-alpha.4
-pkgver=0.2.3alpha.4
+_tag=dsh-v0.3.0-rc.1
+pkgver=0.3.0rc.1
 pkgrel=1
 pkgdesc='DeepSeek Harness desktop application (Electron shell and bundled dsh runtime)'
 arch=('x86_64')
@@ -57,7 +61,7 @@ source=(
 )
 sha256sums=(
   'SKIP'
-  '334d79f21634cb6cb60a6eae31a12ec4e43bad391e1b34b6315d1f10f736806a'
+  '66414604533c43320502484929bff15f533a40f3145dd2374f26c5de5fca460b'
   'c9783ffd57bf481f89ec59beb6047c7cf40098e4790c6098bf60370c408a4c7d'
   'ed5f877ee06f74cae620ca82e68219b543e5f572bba270e340a79ccaed0db925'
   'aefede4e1c7c03c0f92847b145460393aa4a584fb3b8890e935dab3b70c16f19'
@@ -72,8 +76,9 @@ prepare() {
   git checkout -- .
   rm -f apps/desktop/scripts/linux-runtime-adjustments.ts
 
-  # Linux desktop target, unsigned release settings, and the Electron-safe sharp
-  # build plus the LibreOfficeKit engine probe fix the ASAR layout needs.
+  # The four things the shipped Linux release still needs beyond upstream's own `linux-x64`
+  # target: the X11 window and status-area icons, the unsigned policy environment, version
+  # discovery for the AppImage artifact, and the LibreOfficeKit ASAR fallback.
   patch -Np1 --no-backup-if-mismatch -i "$srcdir/linux-desktop.patch"
 
   # Electron 44.0.0 registers its StatusNotifierItem under a name the desktop's watcher
@@ -126,6 +131,18 @@ build() {
   # The repository pins its own pnpm through packageManager; the system package bootstraps it.
   pnpm install --frozen-lockfile
 
+  # Packaging re-enters pnpm as `node $npm_execpath` (package-target.ts and flock-entry.ts), so
+  # npm_execpath has to name a JavaScript entry point. Arch's pnpm package ships @pnpm/exe, a
+  # single-file ELF binary, and a pnpm started that way exports its own native path -- Node then
+  # tries to parse ELF bytes as JavaScript and every nested call dies with
+  # `SyntaxError: Invalid or unexpected token`. Exporting a different value here does not help:
+  # the pnpm that runs the packaging command overwrites npm_execpath with itself.
+  #
+  # So run pnpm itself through the JavaScript entry the install above materialised. The repository
+  # pins pnpm 11.28.5 as a devDependency, so that file is the exact version packageManager
+  # requires, and a pnpm started from it exports its own path -- a .cjs -- to nested calls.
+  local pnpm_entry="$PWD/node_modules/pnpm/bin/pnpm.cjs"
+
   # makepkg reuses the working copy across tags and git ignores generated output, so a re-run
   # at a new tag keeps the previous tag's `lib/` trees; the bundle step discovers workspace
   # members by directory and then fails on the packages the new tag renamed or deleted.
@@ -136,7 +153,7 @@ build() {
     downloads=$(mktemp -d)
     mv apps/desktop/.desktop-build/downloads "$downloads/downloads"
   fi
-  pnpm run clean
+  node "$pnpm_entry" run clean
   if [[ -n ${downloads:-} ]]; then
     install -d apps/desktop/.desktop-build
     mv "$downloads/downloads" apps/desktop/.desktop-build/downloads
@@ -148,12 +165,31 @@ build() {
   # target runs its own packed-runtime smoke checks -- native module loading, a real
   # image decode, a PTY, ripgrep, and a DOCX/XLSX/PPTX to PDF conversion through the
   # bundled Python -- and fails the build when any of them fails.
-  pnpm --filter @deepseek-ai/dsh-desktop run package:dir
+  #
+  # Three arguments, each load-bearing:
+  #   linux-x64  selects the target explicitly. Without it the target follows the build
+  #              host, which happens to be linux-x64 here, but naming it keeps the build
+  #              reproducible on a differently configured host.
+  #   --unsigned an unsigned Linux build declares no update feed and no mandatory-policy
+  #              origin; without this flag validateDesktopPackageEnvironment treats the
+  #              build as a signed release and demands those origins, so the build stops
+  #              at the configuration step with "DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN
+  #              requires an HTTPS origin". Upstream's own local Linux script passes it.
+  #   --dir      stops at the unpacked directory. Upstream's linux target is ['AppImage'],
+  #              so without this flag electron-builder would also build the AppImage,
+  #              downloading the AppImage toolset for a squashfs image this package does
+  #              not ship. electron-builder maps --dir to its NoOpTarget, which never
+  #              instantiates the AppImage target.
+  # --unsigned also moves the output from artifacts/ to unsigned-artifacts/, which
+  # package() tracks.
+  node "$pnpm_entry" --filter @deepseek-ai/dsh-desktop run package:dir -- linux-x64 --unsigned
 }
 
 package() {
   cd "$pkgname"
-  local appdir=apps/desktop/.desktop-build/targets/linux-x64/artifacts/linux-unpacked
+  # --unsigned in build() selects the unsigned output directory, which is where
+  # electron-builder writes the unpacked tree for this build.
+  local appdir=apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/linux-unpacked
   local desktop=deepseek-ai-dsh-desktop
 
   # Arch layout: private application payload under /usr/lib, entry point in /usr/bin.
