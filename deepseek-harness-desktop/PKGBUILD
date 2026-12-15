@@ -7,11 +7,10 @@
 # the Linux Electron sharp distribution, and the shell's Linux behaviour (wayland app id,
 # native menus, DOM shortcut dispatch, non-portal folder dialogs).
 # Only what the shipped Linux release still needs is patched: the X11 window and status-area
-# icons plus the absent Linux tray bitmap, the unsigned policy environment electron-builder
-# would otherwise demand, version discovery for the AppImage artifact, and the
-# LibreOfficeKit ASAR fallback in linux-desktop.patch; the message-locale pin that
-# desktop-message-locale.patch adds to the Host environment; and the Electron 44.0.0 tray
-# regression that electron-tray-fix.patch steps around.
+# icons plus the absent Linux tray bitmap, and the LibreOfficeKit ASAR fallback in
+# linux-desktop.patch; the message-locale pin that desktop-message-locale.patch adds to the
+# Host environment; and the DSH_DESKTOP_ELECTRON_VERSION override that electron-tray-fix.patch
+# adds to prepare-runtime.ts.
 # The serial release packing this package used to parallelise needs no patch since
 # 0.2.2-alpha.2: upstream passes `--concurrency` for every non-macOS target, so a Linux
 # target packs four members at a time instead of one.
@@ -34,8 +33,8 @@
 # them at runtime -- the application locates every file relative to its own directory.
 
 pkgname=deepseek-harness-desktop
-_tag=dsh-v0.3.0-rc.1
-pkgver=0.3.0rc.1
+_tag=dsh-v0.3.0-rc.2
+pkgver=0.3.0rc.2
 pkgrel=1
 pkgdesc='DeepSeek Harness desktop application (Electron shell and bundled dsh runtime)'
 arch=('x86_64')
@@ -61,7 +60,7 @@ source=(
 )
 sha256sums=(
   'SKIP'
-  '66414604533c43320502484929bff15f533a40f3145dd2374f26c5de5fca460b'
+  '8f61583f162d9afe32fae155aa540548f8261e0a7b0cbf09a655324500a3d67f'
   'c9783ffd57bf481f89ec59beb6047c7cf40098e4790c6098bf60370c408a4c7d'
   'ed5f877ee06f74cae620ca82e68219b543e5f572bba270e340a79ccaed0db925'
   'aefede4e1c7c03c0f92847b145460393aa4a584fb3b8890e935dab3b70c16f19'
@@ -76,13 +75,14 @@ prepare() {
   git checkout -- .
   rm -f apps/desktop/scripts/linux-runtime-adjustments.ts
 
-  # The four things the shipped Linux release still needs beyond upstream's own `linux-x64`
-  # target: the X11 window and status-area icons, the unsigned policy environment, version
-  # discovery for the AppImage artifact, and the LibreOfficeKit ASAR fallback.
+  # The two things the shipped Linux release still needs beyond upstream's own `linux-x64`
+  # target: the X11 window and status-area icons plus the absent Linux tray bitmap, and the
+  # LibreOfficeKit ASAR fallback.
   patch -Np1 --no-backup-if-mismatch -i "$srcdir/linux-desktop.patch"
 
-  # Electron 44.0.0 registers its StatusNotifierItem under a name the desktop's watcher
-  # cannot resolve, so the tray never appears; 44.1.0 carries the upstream fix.
+  # Lets prepare-runtime.ts pick the Electron binary named by DSH_DESKTOP_ELECTRON_VERSION,
+  # so build() can pin a release the native addon accepts instead of taking whatever
+  # `electron` in node_modules resolved to.
   patch -Np1 --no-backup-if-mismatch -i "$srcdir/electron-tray-fix.patch"
 
   # The Host environment is the parent of every tool command, and DSH tells a sandbox
@@ -108,18 +108,13 @@ build() {
   # would share a single cache directory.
   export NODE_DISABLE_COMPILE_CACHE=1
 
-  # Electron binary for a working Linux tray. electron-builder packages the directory
+  # Electron binary matching upstream's locked electron. electron-builder packages the directory
   # prepare-runtime.ts downloads, so this picks the binary without touching the lockfile.
-  # The runtime's prebuilt native addon (node-addon-require-builtin) accepts only the exact
-  # fingerprints 43.0.0, 44.0.0, 44.7.0 and 45.0.0-alpha.6, and 44.0.0 is the release whose
-  # StatusNotifierItem registration the desktop shell's tray cannot use; 44.7.0, which carries
-  # the upstream fix (the exact fix is in version 44.5.1), is accepted. 43.0.0 is the old but allowed
-  # version that predates the regression, and it was verified here: the shell starts on it and its tray
-  # item registers with org.kde.StatusNotifierWatcher (:1.xxxx/org/chromium/StatusNotifierItem/1).
-  # Upstream publishes no Linux desktop release, so this pin is ours to carry: drop it once the
-  # runtime's addon (deepseek-ai/dsh-node-addon-require-builtin) adds a fingerprint for an
-  # Electron that also carries the tray fix.
-  export DSH_DESKTOP_ELECTRON_VERSION=44.7.0
+  # The runtime's prebuilt native addon (node-addon-require-builtin 0.1.10) accepts only the exact
+  # fingerprints 43.0.0, 44.0.0, 44.7.0, 44.11.5 and 45.0.0-alpha.6. 44.11.5 is what upstream's
+  # apps/desktop/package.json and pnpm-lock.yaml resolve, and it includes the StatusNotifierItem
+  # fix from 44.5.1. Upstream publishes no Linux desktop release, so this pin is ours to carry.
+  export DSH_DESKTOP_ELECTRON_VERSION=44.11.5
 
   # The Electron archive and the SHASUMS256.txt @electron/get checks it against both come from
   # GitHub's release CDN, and that checksum file is fetched on every run, so a cached archive
