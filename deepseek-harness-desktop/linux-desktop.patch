@@ -72,10 +72,10 @@ index 0000000000..03dd0bf872
 +  }
 +}
 diff --git a/apps/desktop/scripts/prepare-dsh.ts b/apps/desktop/scripts/prepare-dsh.ts
-index f1acddb8a8..33addc14d4 100644
+index ab38e47aa3..91e1a623de 100644
 --- a/apps/desktop/scripts/prepare-dsh.ts
 +++ b/apps/desktop/scripts/prepare-dsh.ts
-@@ -34,6 +34,7 @@ import {
+@@ -35,6 +35,7 @@ import {
  } from './macos-runtime.ts'
  import { desktopTargetPlatform, preparedElectronExecutable, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
  import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
@@ -83,7 +83,7 @@ index f1acddb8a8..33addc14d4 100644
  import { verifyAppCastHelper } from './verify-app-cast-helper.ts'
  import { buildCuaAnimator } from './build-cua-animator.ts'
  import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
-@@ -162,6 +163,12 @@ async function main(): Promise<void> {
+@@ -170,6 +171,12 @@ async function main(): Promise<void> {
          }, join(DSH_OUTPUT_ROOT, 'node_modules', 'sharp'), BUILD_PATHS.downloads)
        }
      })
@@ -97,10 +97,10 @@ index f1acddb8a8..33addc14d4 100644
        name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
        dependencies: Object.fromEntries(packageSet.packages.map(entry => [entry.name, entry.version])),
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index ede9ee2cb1..ea03cc3306 100644
+index 5d5d267fdd..de89ad2927 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
-@@ -265,6 +265,16 @@ function platformLoginUrl(authorizeUrl: string): string {
+@@ -291,6 +291,16 @@ function platformLoginUrl(authorizeUrl: string): string {
    return url.href
  }
  
@@ -117,7 +117,7 @@ index ede9ee2cb1..ea03cc3306 100644
  function createWindow(preload: string, show = false, primary = false): BrowserWindow {
    const window = new BrowserWindow({
      width: 1280,
-@@ -292,6 +302,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
+@@ -319,6 +329,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
        // both activates the window and performs the clicked action.
        acceptFirstMouse: true,
      } : {}),
@@ -128,7 +128,7 @@ index ede9ee2cb1..ea03cc3306 100644
      webPreferences: {
        preload,
        nodeIntegration: false,
-@@ -1241,15 +1255,13 @@ async function main(): Promise<void> {
+@@ -1282,15 +1296,13 @@ async function main(): Promise<void> {
      updates.dispose()
    })
  
@@ -145,17 +145,21 @@ index ede9ee2cb1..ea03cc3306 100644
    })
    // A custom application menu replaces Electron's default menu, so macOS needs
    // its standard menus and application hide commands declared explicitly.
-@@ -1329,8 +1341,11 @@ async function main(): Promise<void> {
-     tray?.relabel()
-   }
-   refreshApplicationMenu()
--  const trayIconPath = development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
--  if (process.platform === 'win32') {
-+  // Linux has no packaged tray bitmap, and its status area takes the application icon as a PNG;
-+  // the ICO artwork is a Windows format.
-+  const trayIconPath = process.platform === 'linux' ? applicationIconPath()
-+    : development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
-+  if (process.platform === 'win32' || process.platform === 'linux') {
+@@ -1386,7 +1398,7 @@ async function main(): Promise<void> {
+   const createDesktopTray = (): void => {
      // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
      try {
-       tray = new DesktopTray({ iconPath: trayIconPath, locale: currentDesktopLocale,
+-      tray = new DesktopTray({ iconPath: process.platform === 'linux' ? applicationIconPath : trayIconPath, locale: currentDesktopLocale,
++      tray = new DesktopTray({ iconPath: process.platform === 'linux' ? applicationIconPath() : trayIconPath, locale: currentDesktopLocale,
+         open: () => { focusPrimaryWindow() }, quit: () => { app.quit() } })
+     } catch (error) { console.warn('desktop tray: unavailable', error) }
+   }
+@@ -1412,7 +1424,7 @@ async function main(): Promise<void> {
+     // size directly, where the 1024 px PNG would be scaled down by GDI.
+     ...(process.platform === 'win32' ? { icon: nativeImage.createFromPath(trayIconPath) } : {}),
+     // Resize before GTK draws its 48 px message icon to avoid bilinear scaling from the full PNG.
+-    ...(process.platform === 'linux' ? { icon: nativeImage.createFromPath(applicationIconPath).resize({ width: 48, height: 48 }) } : {}),
++    ...(process.platform === 'linux' ? { icon: nativeImage.createFromPath(applicationIconPath()).resize({ width: 48, height: 48 }) } : {}),
+   })
+ 
+   if (process.platform === 'win32' || process.platform === 'linux') {

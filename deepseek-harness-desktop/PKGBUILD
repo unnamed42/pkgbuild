@@ -6,11 +6,11 @@
 # target with its own `.env.linux`, an AppImage/`--linux` electron-builder configuration,
 # the Linux Electron sharp distribution, and the shell's Linux behaviour (wayland app id,
 # native menus, DOM shortcut dispatch, non-portal folder dialogs).
-# Only what the shipped Linux release still needs is patched: the X11 window and status-area
-# icons plus the absent Linux tray bitmap, and the LibreOfficeKit ASAR fallback in
-# linux-desktop.patch; the message-locale pin that desktop-message-locale.patch adds to the
-# Host environment; and the DSH_DESKTOP_ELECTRON_VERSION override that electron-tray-fix.patch
-# adds to prepare-runtime.ts.
+# Only what the shipped Linux release still needs is patched: the X11 window icon (and an
+# application-icon resolver reachable from window creation) plus the LibreOfficeKit ASAR
+# fallback in linux-desktop.patch; the message-locale pin that desktop-message-locale.patch
+# adds to the Host environment; and the DSH_DESKTOP_ELECTRON_VERSION override that
+# electron-tray-fix.patch adds to prepare-runtime.ts.
 # The serial release packing this package used to parallelise needs no patch since
 # 0.2.2-alpha.2: upstream passes `--concurrency` for every non-macOS target, so a Linux
 # target packs four members at a time instead of one.
@@ -33,8 +33,8 @@
 # them at runtime -- the application locates every file relative to its own directory.
 
 pkgname=deepseek-harness-desktop
-_tag=dsh-v0.3.0-rc.4
-pkgver=0.3.0rc.4
+_tag=dsh-v0.4.0-alpha.1
+pkgver=0.4.0.alpha.1
 pkgrel=1
 pkgdesc='DeepSeek Harness desktop application (Electron shell and bundled dsh runtime)'
 arch=('x86_64')
@@ -60,7 +60,7 @@ source=(
 )
 sha256sums=(
   'SKIP'
-  '8f61583f162d9afe32fae155aa540548f8261e0a7b0cbf09a655324500a3d67f'
+  '8f47a69b945705e495b8794a11512cf61234dc1d02f393431c666e4c5d7f9057'
   'c9783ffd57bf481f89ec59beb6047c7cf40098e4790c6098bf60370c408a4c7d'
   'ed5f877ee06f74cae620ca82e68219b543e5f572bba270e340a79ccaed0db925'
   'aefede4e1c7c03c0f92847b145460393aa4a584fb3b8890e935dab3b70c16f19'
@@ -76,8 +76,9 @@ prepare() {
   rm -f apps/desktop/scripts/linux-runtime-adjustments.ts
 
   # The two things the shipped Linux release still needs beyond upstream's own `linux-x64`
-  # target: the X11 window and status-area icons plus the absent Linux tray bitmap, and the
-  # LibreOfficeKit ASAR fallback.
+  # target: the X11 window icon (and an application-icon resolver reachable from window
+  # creation; upstream's Linux tray already consumes it), and the LibreOfficeKit ASAR
+  # fallback.
   patch -Np1 --no-backup-if-mismatch -i "$srcdir/linux-desktop.patch"
 
   # Lets prepare-runtime.ts pick the Electron binary named by DSH_DESKTOP_ELECTRON_VERSION,
