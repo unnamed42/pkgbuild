@@ -35,7 +35,7 @@
 pkgname=deepseek-harness-desktop
 _tag=dsh-v0.4.0-alpha.1
 pkgver=0.4.0.alpha.1
-pkgrel=1
+pkgrel=2
 pkgdesc='DeepSeek Harness desktop application (Electron shell and bundled dsh runtime)'
 arch=('x86_64')
 url='https://github.com/deepseek-ai/deepseek-harness'
@@ -186,7 +186,11 @@ package() {
   # --unsigned in build() selects the unsigned output directory, which is where
   # electron-builder writes the unpacked tree for this build.
   local appdir=apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/linux-unpacked
-  local desktop=deepseek-ai-dsh-desktop
+  # Follow apps/desktop/package.json's desktopName (without the .desktop suffix):
+  # Electron uses that value as the Wayland app id and X11 WM_CLASS, and plasma's
+  # icon task manager matches the running window to this file by its basename.
+  # It changed from the old inferred "deepseek-ai-dsh-desktop" in 0.4.0-alpha.1.
+  local desktop=deepseek-harness
 
   # Arch layout: private application payload under /usr/lib, entry point in /usr/bin.
   install -d "$pkgdir/usr/lib/$pkgname" "$pkgdir/usr/bin"
@@ -216,10 +220,13 @@ Keywords=AI;agent;deepseek;harness;dsh;
 MimeType=x-scheme-handler/dsh;
 EOF
 
-  install -Dm644 apps/desktop/resources/icon.png \
-    "$pkgdir/usr/share/icons/hicolor/512x512/apps/deepseek-harness.png"
+  # Use the rounded artwork the packaged window and tray use (resources/icon.png
+  # is produced from icon-windows.png). The square icon.png/icon.svg variants
+  # make a pinned launcher look different from its running window.
+  install -Dm644 apps/desktop/resources/icon-windows.png \
+    "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/deepseek-harness.png"
   # The same artwork as a vector, which is what icon themes prefer at every size.
-  install -Dm644 apps/desktop/resources/icon.svg \
+  install -Dm644 apps/desktop/resources/icon-windows.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/deepseek-harness.svg"
 
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
